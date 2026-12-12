@@ -3003,7 +3003,10 @@
       const expected = String(storeState.settings.adminPin || '1234');
       if (entered === expected) {
         closePinModal();
-        openAdminModal();
+        ensureOwnerLogin().then((ok) => {
+          if (ok) openAdminModal();
+          else showToast('Owner sign in is needed to open the manager.', 'error');
+        });
       } else {
         showToast('Incorrect PIN. Default PIN is 1234.', 'error');
       }
@@ -3341,6 +3344,7 @@
       renderStoreChrome();
       renderProductGrid();
       showToast('Store changes saved');
+      cloudSave();
     }
 
     function exportStandaloneHtml() {
@@ -3395,6 +3399,92 @@
       return String(str).replace(/"/g, '&quot;');
     }
 
+    /* ===== Online store (Supabase): products and settings are shared with every customer ===== */
+    const SB_URL = 'https://xqysnetzekxghgebyhor.supabase.co';
+    const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhxeXNuZXR6ZWt4Z2hnZWJ5aG9yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3MDYzODYsImV4cCI6MjExMjI4MjM4Nn0.XI7vpjGCUBcUGlE3okm54neeJ4yRELOSBPmpQJk6taA';
+    const OWNER_KEY = 'lc-owner-sess';
+    function sbHeaders(extra, token) { return Object.assign({ apikey: SB_KEY, Authorization: 'Bearer ' + (token || SB_KEY) }, extra || {}); }
+    function saveOwnerSess(j) { try { localStorage.setItem(OWNER_KEY, JSON.stringify({ at: j.access_token, rt: j.refresh_token, exp: Date.now() + (j.expires_in - 60) * 1000 })); } catch (_) {} }
+    async function ownerToken() {
+      let s = null;
+      try { s = JSON.parse(localStorage.getItem(OWNER_KEY) || 'null'); } catch (_) {}
+      if (!s) return null;
+      if (Date.now() < s.exp) return s.at;
+      try {
+        const r = await fetch(SB_URL + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: sbHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ refresh_token: s.rt }) });
+        const j = await r.json();
+        if (!r.ok) { localStorage.removeItem(OWNER_KEY); return null; }
+        saveOwnerSess(j);
+        return j.access_token;
+      } catch (_) { return null; }
+    }
+    function ensureOwnerLogin() {
+      return ownerToken().then((t) => t ? true : new Promise((resolve) => {
+        const box = document.createElement('div');
+        box.style.cssText = 'position:fixed;inset:0;z-index:300;background:rgba(28,4,13,.82);display:flex;align-items:center;justify-content:center;padding:20px';
+        const inp = 'width:100%;margin-bottom:10px;padding:12px;border:1px solid #C89B5B;border-radius:10px;font:inherit;font-size:16px';
+        const btn = 'flex:1;padding:12px;border-radius:10px;border:1px solid #C89B5B;font-weight:700;';
+        box.innerHTML = '<form style="width:100%;max-width:340px;background:#FCF8F5;border:1px solid #C89B5B;border-radius:18px;padding:24px 20px"><div style="font:700 22px Cinzel,serif;color:#2A0815;margin-bottom:4px">Owner sign in</div><div style="font-size:12px;color:#6C4353;margin-bottom:14px">One-time sign in so your changes go live for everyone.</div><input id="ow-em" type="email" placeholder="Email" autocomplete="username" required style="' + inp + '"><input id="ow-pw" type="password" placeholder="Password" autocomplete="current-password" required style="' + inp + '"><div id="ow-err" style="color:#B3261E;font-size:12px;min-height:16px;margin-bottom:8px"></div><div style="display:flex;gap:8px"><button type="button" id="ow-cancel" style="' + btn + 'background:#fff;color:#2A0815">Cancel</button><button type="submit" style="' + btn + 'background:#2A0815;color:#F3DCAC">Sign in</button></div></form>';
+        document.body.appendChild(box);
+        box.querySelector('#ow-cancel').onclick = () => { box.remove(); resolve(false); };
+        box.querySelector('form').onsubmit = async (e) => {
+          e.preventDefault();
+          const err = box.querySelector('#ow-err');
+          err.textContent = '';
+          try {
+            const r = await fetch(SB_URL + '/auth/v1/token?grant_type=password', { method: 'POST', headers: sbHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ email: box.querySelector('#ow-em').value.trim(), password: box.querySelector('#ow-pw').value }) });
+            const j = await r.json();
+            if (!r.ok) throw new Error(j.error_description || j.msg || 'Sign in failed');
+            saveOwnerSess(j);
+            box.remove();
+            resolve(true);
+          } catch (x) { err.textContent = x.message; }
+        };
+      }));
+    }
+    async function cloudLoad() {
+      try {
+        const r = await fetch(SB_URL + '/rest/v1/store_state?id=eq.1&select=data', { headers: sbHeaders() });
+        if (!r.ok) return;
+        const rows = await r.json();
+        const d = rows[0] && rows[0].data;
+        if (!d || !d.settings || !Array.isArray(d.products) || !d.products.length) return;
+        d.settings.adminPin = (storeState && storeState.settings && storeState.settings.adminPin) || '1234';
+        if (!d.settings.promoCode) d.settings.promoCode = 'PROMO10';
+        if (!d.settings.spotlightProductId) d.settings.spotlightProductId = d.products[0].id;
+        normalizeAllProducts(d.products);
+        storeState = d;
+        persistStoreState();
+        renderStoreChrome();
+        renderProductGrid();
+      } catch (e) { console.warn('Online store not reachable, using saved copy', e); }
+    }
+    async function cloudSave() {
+      try {
+        const token = await ownerToken();
+        if (!token) { showToast('Saved on this phone only. Sign in as owner to publish.', 'error'); return; }
+        showToast('Publishing to your online store...');
+        for (const p of storeState.products) {
+          const imgs = Array.isArray(p.images) ? p.images : [];
+          for (let i = 0; i < imgs.length; i++) {
+            if (!/^data:image\/(jpeg|png|webp)/.test(imgs[i])) continue;
+            const blob = await (await fetch(imgs[i])).blob();
+            const name = 'p-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + blob.type.split('/')[1];
+            const up = await fetch(SB_URL + '/storage/v1/object/product-images/' + name, { method: 'POST', headers: sbHeaders({ 'Content-Type': blob.type, 'x-upsert': 'true' }, token), body: blob });
+            if (!up.ok) throw new Error('Photo upload failed (' + up.status + ')');
+            imgs[i] = SB_URL + '/storage/v1/object/public/product-images/' + name;
+          }
+        }
+        persistStoreState();
+        const payload = JSON.parse(JSON.stringify(storeState));
+        delete payload.settings.adminPin;
+        const r = await fetch(SB_URL + '/rest/v1/store_state', { method: 'POST', headers: sbHeaders({ 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, token), body: JSON.stringify({ id: 1, data: payload, updated_at: new Date().toISOString() }) });
+        if (!r.ok) throw new Error('Save failed (' + r.status + ')');
+        renderProductGrid();
+        showToast('Live! Customers now see your changes.');
+      } catch (e) { showToast(String(e.message || e), 'error'); }
+    }
+
     function initStorefront() {
       if (hasInitializedStorefront) return;
       hasInitializedStorefront = true;
@@ -3406,6 +3496,7 @@
         initQuickViewSwipeGestures();
         initPhotoLightboxGestures();
         initScrollReveal();
+        cloudLoad();
       } catch (err) {
         console.error('Storefront initialization error:', err);
       }
