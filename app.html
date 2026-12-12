@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2A0815">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cobra Orders">
+<title>Little Cobra Orders</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root { --ox:#2A0815; --ruby:#681432; --rose:#F7E7EC; --blush:#FBDCE7; --gold:#C89B5B; --ink:#220712; --mute:#6C4353; --ok:#1F7A4D; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; background:linear-gradient(180deg,#FFF4F8,var(--blush)); color:var(--ink); font:15px/1.45 'Plus Jakarta Sans',system-ui,sans-serif; min-height:100vh; }
+  header { position:sticky; top:0; z-index:5; background:var(--ox); color:#F5E7D3; padding:calc(env(safe-area-inset-top) + 12px) 16px 12px; border-bottom:1px solid var(--gold); }
+  .top { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  h1 { margin:0; font:700 22px 'Cormorant Garamond',Georgia,serif; letter-spacing:.04em; }
+  #status { font-size:12px; opacity:.8; }
+  #refresh, #logout { background:none; border:1px solid var(--gold); color:#F3DCAC; border-radius:99px; padding:7px 14px; font:inherit; font-size:13px; }
+  .stats { display:flex; gap:22px; margin-top:10px; }
+  .stats b { display:block; font:700 26px 'Cormorant Garamond',Georgia,serif; color:#F3DCAC; line-height:1.1; }
+  .stats span { font-size:12px; opacity:.75; }
+  .search { margin:14px 16px 4px; }
+  input[type=search] { width:100%; padding:12px 14px; border-radius:12px; border:1px solid rgba(200,155,91,.7); background:#fff; font:inherit; color:var(--ink); }
+  main { padding:8px 16px calc(env(safe-area-inset-bottom) + 32px); max-width:720px; margin:0 auto; }
+  .order { background:#fff; border:1px solid rgba(200,155,91,.55); border-left:4px solid var(--gold); border-radius:14px; margin-top:12px; overflow:hidden; }
+  .order.new { border-left-color:var(--ruby); box-shadow:0 8px 24px -12px rgba(104,20,50,.5); }
+  .head { width:100%; display:flex; justify-content:space-between; gap:12px; text-align:left; background:none; border:0; padding:14px; font:inherit; color:inherit; }
+  .name { font-weight:700; }
+  .meta { font-size:12px; color:var(--mute); margin-top:2px; }
+  .total { font:700 22px 'Cormorant Garamond',Georgia,serif; color:var(--ox); text-align:right; white-space:nowrap; }
+  .badge { display:inline-block; margin-left:6px; padding:1px 8px; border-radius:99px; background:var(--ruby); color:#fff; font-size:11px; font-weight:700; vertical-align:middle; }
+  .body { display:none; padding:0 14px 14px; border-top:1px dashed rgba(200,155,91,.6); }
+  .order.open .body { display:block; }
+  dl { margin:12px 0 0; display:grid; grid-template-columns:90px 1fr; gap:8px 10px; font-size:14px; }
+  dt { color:var(--mute); font-size:12px; padding-top:2px; }
+  dd { margin:0; word-break:break-word; }
+  .items div { padding:2px 0; }
+  .act { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+  .act a, .act button { flex:1 1 90px; text-align:center; padding:11px 10px; border-radius:11px; border:1px solid var(--ox); background:#fff; color:var(--ox); font:inherit; font-weight:700; font-size:13px; text-decoration:none; }
+  .act a.wa { background:#25D366; border-color:#25D366; color:#fff; }
+  .empty { text-align:center; color:var(--mute); padding:48px 20px; }
+  .empty b { display:block; font:700 22px 'Cormorant Garamond',Georgia,serif; color:var(--ox); margin-bottom:6px; }
+  .setup { margin:16px; padding:14px; border-radius:12px; background:#fff; border:1px solid var(--gold); font-size:13px; }
+  .setup input { width:100%; margin-top:8px; padding:10px; border:1px solid var(--gold); border-radius:10px; font:inherit; }
+  #toast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 22px); transform:translate(-50%,20px); background:var(--ox); color:#F3DCAC; padding:12px 18px; border-radius:99px; border:1px solid var(--gold); opacity:0; transition:.3s; pointer-events:none; z-index:9; }
+  #toast.on { opacity:1; transform:translate(-50%,0); }
+  #login { position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; padding:20px; background:radial-gradient(circle at 50% 30%,#4B1026,#1C040D 80%); }
+  #login.off { display:none; }
+  #login form { width:100%; max-width:340px; background:#FCF8F5; border:1px solid var(--gold); border-radius:18px; padding:26px 22px; }
+  #login h2 { margin:0 0 4px; font:700 26px 'Cormorant Garamond',Georgia,serif; color:var(--ox); }
+  #login p { margin:0 0 16px; color:var(--mute); font-size:13px; }
+  #login input { width:100%; margin-bottom:10px; padding:13px; border:1px solid var(--gold); border-radius:11px; font:inherit; }
+  #login button { width:100%; padding:13px; border-radius:11px; border:1px solid var(--gold); background:var(--ox); color:#F3DCAC; font:inherit; font-weight:700; }
+  #login-err { margin-top:10px; color:#B3261E; font-size:13px; min-height:18px; }
+  .act button.done { background:var(--ok); border-color:var(--ok); color:#fff; }
+  :focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div><h1>Little Cobra Orders</h1><div id="status">Loading…</div></div>
+    <div style="display:flex;gap:8px"><button id="refresh" type="button">Refresh</button><button id="logout" type="button">Log out</button></div>
+  </div>
+  <div class="stats"><div><b id="s-count">0</b><span>Orders</span></div><div><b id="s-today">0</b><span>Today</span></div><div><b id="s-rev">৳0</b><span>Total sales</span></div></div>
+</header>
+<div id="login"><form id="login-form"><h2>Owner login</h2><p>Sign in to see your orders.</p><input id="em" type="email" autocomplete="username" placeholder="Email" required><input id="pw" type="password" autocomplete="current-password" placeholder="Password" required><button type="submit">Sign in</button><div id="login-err" role="alert"></div></form></div>
+<div class="search"><input id="q" type="search" placeholder="Search name, phone or order number"></div>
+<div id="setup"></div>
+<main id="list"></main>
+<div id="toast" role="status"></div>
+<script>
+  var SB = 'https://xqysnetzekxghgebyhor.supabase.co';
+  var KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhxeXNuZXR6ZWt4Z2hnZWJ5aG9yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3MDYzODYsImV4cCI6MjExMjI4MjM4Nn0.XI7vpjGCUBcUGlE3okm54neeJ4yRELOSBPmpQJk6taA';
+  var sess = null, rows = [], known = null, audioOn = false, ctx;
+  try { sess = JSON.parse(localStorage.getItem('lc-sess') || 'null'); } catch (e) {}
+  function save(s) { sess = s; try { s ? localStorage.setItem('lc-sess', JSON.stringify(s)) : localStorage.removeItem('lc-sess'); } catch (e) {} }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function money(n) { return '\u09f3' + (Number(n) || 0).toLocaleString(); }
+  function wa(num) { var d = String(num || '').replace(/\D/g, ''); if (d.indexOf('01') === 0) d = '88' + d; return d; }
+  function when(t) { return new Date(t).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short' }); }
+  function toast(t) { var el = document.getElementById('toast'); el.textContent = t; el.classList.add('on'); setTimeout(function () { el.classList.remove('on'); }, 2400); }
+  function beep() { if (!audioOn) return; try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); var o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880; g.gain.value = .12; o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + .25); } catch (e) {} }
+  document.addEventListener('click', function () { audioOn = true; });
+
+  function auth(body, grant) {
+    return fetch(SB + '/auth/v1/token?grant_type=' + grant, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error_description || j.msg || 'Sign in failed'); return j; }); });
+  }
+  function setSess(j) { save({ at: j.access_token, rt: j.refresh_token, exp: Date.now() + (j.expires_in - 60) * 1000 }); }
+  function token() {
+    if (!sess) return Promise.reject(new Error('signed out'));
+    if (Date.now() < sess.exp) return Promise.resolve(sess.at);
+    return auth({ refresh_token: sess.rt }, 'refresh_token').then(function (j) { setSess(j); return sess.at; });
+  }
+  function api(path, method, body) {
+    return token().then(function (t) {
+      return fetch(SB + '/rest/v1/' + path, { method: method || 'GET', headers: { apikey: KEY, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: body ? JSON.stringify(body) : undefined });
+    });
+  }
+  function logout() { save(null); rows = []; known = null; document.getElementById('login').classList.remove('off'); }
+
+  function render() {
+    var q = document.getElementById('q').value.trim().toLowerCase();
+    var list = rows.filter(function (r) { return !q || ((r.order_id || '') + ' ' + (r.customer_name || '') + ' ' + (r.mobile || '')).toLowerCase().indexOf(q) > -1; });
+    var el = document.getElementById('list');
+    el._list = list;
+    if (!list.length) { el.innerHTML = '<div class="empty"><b>' + (rows.length ? 'No matches' : 'No orders yet') + '</b>' + (rows.length ? 'Try a different name or number.' : 'New orders from your website will show up here.') + '</div>'; return; }
+    el.innerHTML = list.map(function (r, i) {
+      var items = String(r.items || '').split(/\s*\|\|\s*|\n/).filter(Boolean).map(function (x) { return '<div>' + esc(x) + '</div>'; }).join('');
+      var isNew = r.status === 'new';
+      return '<article class="order' + (isNew ? ' new' : '') + '" data-i="' + i + '">' +
+        '<button class="head" type="button" aria-expanded="false"><div><div class="name">' + esc(r.customer_name) + (isNew ? '<span class="badge">New</span>' : '') + '</div>' +
+        '<div class="meta">' + esc(r.order_id) + ' \u00b7 ' + esc(when(r.created_at)) + '</div></div><div class="total">' + money(r.total) + '</div></button>' +
+        '<div class="body"><dl><dt>Mobile</dt><dd>' + esc(r.mobile) + '</dd><dt>Address</dt><dd>' + esc(r.address) + '</dd><dt>Delivery</dt><dd>' + esc(r.delivery_zone) + '</dd>' +
+        '<dt>Payment</dt><dd>' + esc(r.payment_method) + (r.trx_id ? ' (TrxID ' + esc(r.trx_id) + ')' : '') + '</dd><dt>Items</dt><dd class="items">' + items + '</dd>' +
+        '<dt>Subtotal</dt><dd>' + money(r.subtotal) + '</dd><dt>Discount</dt><dd>' + esc(r.discount || 'None') + '</dd><dt>Delivery</dt><dd>' + esc(r.delivery_charge) + '</dd></dl>' +
+        '<div class="act"><a href="tel:' + esc(r.mobile) + '">Call</a><a class="wa" target="_blank" rel="noopener" href="https://wa.me/' + wa(r.mobile) + '">WhatsApp</a>' +
+        '<button type="button" data-copy="' + i + '">Copy address</button><button type="button" class="' + (isNew ? 'done' : '') + '" data-status="' + i + '">' + (isNew ? 'Mark as done' : 'Mark as new') + '</button></div></div></article>';
+    }).join('');
+  }
+  function stats() {
+    var today = new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka' }), rev = 0, t = 0;
+    rows.forEach(function (r) { rev += Number(r.total) || 0; if (new Date(r.created_at).toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka' }) === today) t++; });
+    document.getElementById('s-count').textContent = rows.length; document.getElementById('s-today').textContent = t; document.getElementById('s-rev').textContent = money(rev);
+  }
+  function load() {
+    if (!sess) return;
+    var st = document.getElementById('status');
+    api('orders?select=*&order=created_at.desc&limit=500').then(function (r) {
+      if (r.status === 401) { logout(); throw new Error('expired'); }
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    }).then(function (data) {
+      var ids = {}; data.forEach(function (r) { ids[r.id] = 1; });
+      if (known) { var n = data.filter(function (r) { return !known[r.id]; }).length; if (n) { toast(n + ' new order' + (n > 1 ? 's' : '') + ' received'); beep(); if (navigator.vibrate) navigator.vibrate(200); } }
+      known = ids; rows = data; stats(); render();
+      st.textContent = 'Updated ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    }).catch(function (e) { if (e.message !== 'expired') st.textContent = 'Could not load orders'; });
+  }
+  document.getElementById('login-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var err = document.getElementById('login-err'); err.textContent = '';
+    auth({ email: document.getElementById('em').value.trim(), password: document.getElementById('pw').value }, 'password').then(function (j) {
+      setSess(j); document.getElementById('pw').value = ''; document.getElementById('login').classList.add('off'); load();
+    }).catch(function (x) { err.textContent = x.message; });
+  });
+  document.getElementById('list').addEventListener('click', function (e) {
+    var cp = e.target.closest('[data-copy]'), sb = e.target.closest('[data-status]');
+    if (cp) { var r = this._list[cp.dataset.copy]; var txt = r.customer_name + '\n' + r.mobile + '\n' + r.address; (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { toast('Address copied'); }, function () { toast('Copy not supported here'); }); return; }
+    if (sb) { var o = this._list[sb.dataset.status], ns = o.status === 'new' ? 'done' : 'new'; api('orders?id=eq.' + o.id, 'PATCH', { status: ns }).then(function (r) { if (!r.ok) throw 0; o.status = ns; render(); toast(ns === 'done' ? 'Marked as done' : 'Marked as new'); }).catch(function () { toast('Could not update'); }); return; }
+    var h = e.target.closest('.head');
+    if (!h) return;
+    var card = h.parentNode; card.classList.toggle('open'); h.setAttribute('aria-expanded', card.classList.contains('open'));
+  });
+  document.getElementById('q').addEventListener('input', render);
+  document.getElementById('refresh').addEventListener('click', function () { load(); toast('Refreshing\u2026'); });
+  document.getElementById('logout').addEventListener('click', logout);
+  setInterval(function () { if (!document.hidden) load(); }, 20000);
+  if (sess) { document.getElementById('login').classList.add('off'); load(); }
+</script>
+</body>
+</html>
