@@ -3459,11 +3459,22 @@
         renderProductGrid();
       } catch (e) { console.warn('Online store not reachable, using saved copy', e); }
     }
+    function cloudNotice(msg, kind) {
+      const old = document.getElementById('lc-note');
+      if (old) old.remove();
+      const n = document.createElement('div');
+      n.id = 'lc-note';
+      n.textContent = msg;
+      n.style.cssText = 'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:310;max-width:92vw;padding:14px 18px;border-radius:12px;font-size:14px;line-height:1.4;color:#fff;box-shadow:0 12px 30px -8px rgba(0,0,0,.5);background:' + (kind === 'ok' ? '#14532d' : kind === 'wait' ? '#2A0815' : '#7f1d1d');
+      n.onclick = () => n.remove();
+      document.body.appendChild(n);
+      if (kind !== 'err') setTimeout(() => { if (n.parentNode) n.remove(); }, kind === 'wait' ? 20000 : 5000);
+    }
     async function cloudSave() {
       try {
         const token = await ownerToken();
-        if (!token) { showToast('Saved on this phone only. Sign in as owner to publish.', 'error'); return; }
-        showToast('Publishing to your online store...');
+        if (!token) { cloudNotice('Not published: you are not signed in as owner. Close the manager, tap the logo 5 times and sign in.', 'err'); return; }
+        cloudNotice('Publishing to your online store... please wait.', 'wait');
         for (const p of storeState.products) {
           const imgs = Array.isArray(p.images) ? p.images : [];
           for (let i = 0; i < imgs.length; i++) {
@@ -3471,7 +3482,7 @@
             const blob = await (await fetch(imgs[i])).blob();
             const name = 'p-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + blob.type.split('/')[1];
             const up = await fetch(SB_URL + '/storage/v1/object/product-images/' + name, { method: 'POST', headers: sbHeaders({ 'Content-Type': blob.type, 'x-upsert': 'true' }, token), body: blob });
-            if (!up.ok) throw new Error('Photo upload failed (' + up.status + ')');
+            if (!up.ok) throw new Error('Photo upload failed (' + up.status + '): ' + (await up.text()).slice(0, 160));
             imgs[i] = SB_URL + '/storage/v1/object/public/product-images/' + name;
           }
         }
@@ -3479,10 +3490,10 @@
         const payload = JSON.parse(JSON.stringify(storeState));
         delete payload.settings.adminPin;
         const r = await fetch(SB_URL + '/rest/v1/store_state', { method: 'POST', headers: sbHeaders({ 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, token), body: JSON.stringify({ id: 1, data: payload, updated_at: new Date().toISOString() }) });
-        if (!r.ok) throw new Error('Save failed (' + r.status + ')');
+        if (!r.ok) throw new Error('Save failed (' + r.status + '): ' + (await r.text()).slice(0, 160));
         renderProductGrid();
-        showToast('Live! Customers now see your changes.');
-      } catch (e) { showToast(String(e.message || e), 'error'); }
+        cloudNotice('Live! Customers now see your changes.', 'ok');
+      } catch (e) { cloudNotice('Not published: ' + String(e.message || e), 'err'); }
     }
 
     function initStorefront() {
